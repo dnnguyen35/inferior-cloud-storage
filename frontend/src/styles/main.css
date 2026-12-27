@@ -386,3 +386,35 @@
     }
   }
 }
+
+[data-slot='dialog-content'] > p {
+  @apply text-sm leading-relaxed;
+}
+.dialog-actions {
+  @apply mt-5 flex-wrap justify-end gap-2 border-t pt-4;
+}
+.dialog-actions > button {
+  @apply min-w-22 flex-auto px-4 sm:flex-none;
+}
+.dialog-actions > button:first-child {
+  @apply border bg-white hover:bg-background;
+}
+.dialog-context {
+  @apply flex min-w-0 items-center gap-2.5 rounded-2xl border border-slate-100 bg-background px-3 py-2.5 text-sm font-medium;
+}
+.dialog-context > svg {
+  @apply size-[18px] text-primary;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialog-overlay {
+    animation: viewer-fade 150ms ease-out;
+  }
+  [data-slot='dialog-content']:not(.file-menu) {
+    animation: dialog-in 180ms ease-out;
+  }
+}
+@keyframes dialog-in {
+  from { opacity: 0; transform: translateY(6px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+.file-menu > header h2 > span:last-child { @apply truncate; }

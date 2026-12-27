@@ -121,9 +121,11 @@ it('closes a guest preview when the link is revoked', async () => {
   expect(document.querySelector('iframe')).toBeNull()
 })
 
-it.each([false, true])('shows a grid thumbnail after link expiry (proxy needed: %s)', async (blocked) => {
+it.each([false, true])('shows a grid thumbnail after link renewal or proxy fallback (blocked: %s)', async (blocked) => {
   const requests: string[] = []
   let links = 0
+  let denied = blocked
+  let current = item
   vi.stubGlobal('URL', class extends URL {
     static createObjectURL = () => 'blob:preview'
     static revokeObjectURL = vi.fn()
@@ -136,7 +138,7 @@ it.each([false, true])('shows a grid thumbnail after link expiry (proxy needed: 
     const { pathname, hostname } = new URL(input, 'https://test.invalid')
     const photo = () => new Response('sample', { headers: { 'Content-Type': 'image/jpeg' } })
     if (pathname === '/api/files')
-      return Response.json({ items: [item], pagination: { total: 1, totalPages: 1 } })
+      return Response.json({ items: [current], pagination: { total: 1, totalPages: 1 } })
     if (pathname.endsWith('/thumb-link')) {
       requests.push('link')
       return Response.json({
@@ -146,7 +148,7 @@ it.each([false, true])('shows a grid thumbnail after link expiry (proxy needed: 
     }
     if (hostname === 'lh3.googleusercontent.com') {
       requests.push(pathname + ' ' + init.credentials)
-      if (blocked) throw new TypeError('CORS')
+      if (denied) throw new TypeError('CORS')
       return pathname === '/1' ? new Response(null, { status: 403 }) : photo()
     }
     if (pathname.endsWith('/thumb')) {
@@ -162,9 +164,61 @@ it.each([false, true])('shows a grid thumbnail after link expiry (proxy needed: 
   expect(preview?.querySelector('.thumb-skeleton')).toBeTruthy()
   finishDecode()
   await waitFor(() => expect(preview?.dataset.status).toBe('ready'))
-  expect(requests).toEqual(['link', '/1 omit', 'link', '/2 omit', ...(blocked ? ['proxy include'] : [])])
+  if (blocked) {
+    expect(requests.splice(0)).toEqual(['link', '/1 omit', 'proxy include'])
+    HTMLImageElement.prototype.decode = async () => {}
+    const changePhoto = async (sort: string) => {
+      current = { ...item, id: sort, name: sort + '.jpg' }
+      fireEvent.change(screen.getByRole('combobox', { name: 'Sắp xếp' }), { target: { value: sort } })
+      await screen.findByTitle(current.name)
+      await waitFor(() => expect(container.querySelector('.thumb-preview[data-status="ready"]')).toBeTruthy())
+    }
+    denied = false
+    await changePhoto('oldest')
+    expect(requests.splice(0)).toEqual(['link', 'proxy include'])
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 11 * 60_000)
+    await changePhoto('newest')
+    expect(requests).toEqual(['link', '/3 omit'])
+  } else {
+    expect(requests).toEqual(['link', '/1 omit', 'link', '/2 omit'])
+  }
   unmount()
   expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:preview')
+})
+
+it('tries a blocked Google host once for concurrent grid photos', async () => {
+  const items = [item, { ...item, id: 'file-2', name: 'Huế.jpg' }]
+  const direct = vi.fn()
+  const proxied: string[] = []
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = () => 'blob:preview'
+    static revokeObjectURL = vi.fn()
+  })
+  HTMLImageElement.prototype.decode = async () => {}
+  vi.stubGlobal('fetch', async (input: string) => {
+    const { pathname, hostname } = new URL(input, location.origin)
+    if (pathname === '/api/files')
+      return Response.json({ items, pagination: { total: 2, totalPages: 1 } })
+    if (pathname.endsWith('/thumb-link'))
+      return Response.json({
+        owner: user.id, root: user.root, version: null,
+        url: 'https://lh4.googleusercontent.com' + pathname + '/preview',
+      })
+    if (hostname === 'lh4.googleusercontent.com') {
+      direct()
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      throw new TypeError('CORS')
+    }
+    if (pathname.endsWith('/thumb')) {
+      proxied.push(pathname)
+      return new Response('sample', { headers: { 'Content-Type': 'image/jpeg' } })
+    }
+    return Response.json({ more: false, changedCount: 0, usage: '2048' })
+  })
+  const { container } = render(<Drive user={user} />)
+  await waitFor(() => expect(container.querySelectorAll('.thumb-preview[data-status="ready"]')).toHaveLength(2))
+  expect(direct).toHaveBeenCalledTimes(1)
+  expect(proxied.sort()).toEqual(items.map(({ id }) => '/api/files/' + id + '/thumb'))
 })
 
 it('changes the file order in list view and shows progress until results arrive', async () => {
@@ -378,7 +432,10 @@ it('shows album scope before enabling a link and warns until Drive confirms revo
   await screen.findByText(/Có 4 ảnh và video trực tiếp/)
   fireEvent.click(screen.getByRole('button', { name: 'Bật liên kết chỉ xem' }))
   await screen.findByDisplayValue(location.origin + '/s/abcdefghijklmnopqrstuv')
-  fireEvent.click(screen.getByRole('button', { name: 'Tắt chia sẻ' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Đổi liên kết' }))
+  await screen.findByText(/Liên kết My Cloud cũ/)
+  fireEvent.click(screen.getByRole('button', { name: 'Quay lại' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Tắt chia sẻ' }))
   await screen.findByText(/link Drive có thể vẫn truy cập được/)
   expect(screen.queryByLabelText('Liên kết')).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }))
@@ -511,7 +568,6 @@ it('opens the context menu in list view and continues a folder copy across batch
 it('keeps trash visible after a stale confirmation and requires a new preview before cleanup', async () => {
   const confirmations: string[] = []
   let previews = 0
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     const url = new URL(input, location.origin)
     if (url.pathname.endsWith('/trash/preview'))
@@ -527,9 +583,11 @@ it('keeps trash visible after a stale confirmation and requires a new preview be
   render(<Drive user={user} />)
   fireEvent.click(screen.getByRole('button', { name: 'Thùng rác' }))
   fireEvent.click(await screen.findByRole('button', { name: 'Dọn sạch thùng rác' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Xóa vĩnh viễn' }))
   await screen.findByText(/Thùng rác đã thay đổi/)
   expect(screen.getByTitle(item.name)).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Dọn sạch thùng rác' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Xóa vĩnh viễn' }))
   await screen.findByText('Chưa có tệp nào')
   expect(confirmations).toEqual(['1', '2'])
   expect(screen.queryByRole('button', { name: 'Hoàn tác' })).toBeNull()
@@ -538,7 +596,6 @@ it('keeps trash visible after a stale confirmation and requires a new preview be
 it('lets an admin lock and remove a member while keeping the admin row protected', async () => {
   const member = { ...user, id: '2', status: 'active', driveAccessState: 'granted' }
   const admin = { ...member, id: '1', role: 'admin' as const, email: 'admin@example.invalid' }
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     if (input === '/api/me') return Response.json(admin)
     if (input === '/api/admin/users') return Response.json([admin, member])
@@ -553,6 +610,7 @@ it('lets an admin lock and remove a member while keeping the admin row protected
   fireEvent.click(await screen.findByRole('button', { name: 'Khóa' }))
   await screen.findByText('Đã khóa')
   fireEvent.click(screen.getByRole('button', { name: 'Gỡ' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Gỡ thành viên' }))
   await screen.findByText('Đã gỡ')
   expect(screen.queryByRole('button', { name: 'Gỡ' })).toBeNull()
   expect(screen.getByText('Hoạt động')).toBeTruthy()
@@ -582,7 +640,6 @@ it('ends the signed-in view on session expiry and clears local search history', 
 
 it('requires confirmation for internal drops into a shared album and distinguishes external folders', async () => {
   const album = { ...item, id: 'dest', name: 'Hè', isFolder: true, mimeType: 'folder', autoShareNew: true }
-  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
   const moves: object[] = []
   vi.stubGlobal('fetch', async (input: string, init: RequestInit) => {
     if (input.endsWith('/thumb-link')) return new Response(null, { status: 204 })
@@ -606,9 +663,10 @@ it('requires confirmation for internal drops into a shared album and distinguish
     fireEvent.dragEnd(source)
   }
   move()
-  expect(confirm).toHaveBeenCalledOnce()
+  fireEvent.click(await screen.findByRole('button', { name: 'Quay lại' }))
   expect(moves).toEqual([])
   move()
+  fireEvent.click(await screen.findByRole('button', { name: 'Tiếp tục' }))
   await screen.findByText('Đã xử lý 1/1 mục.')
   await waitFor(() => expect(screen.queryByTitle(item.name)).toBeNull())
   expect(moves).toEqual([{ action: 'move', ids: [item.id], parentId: 'dest', allowShared: true, replacements: [] }])
@@ -637,4 +695,27 @@ it('restores a trashed photo to private storage and finds it again from recent f
   fireEvent.click(screen.getAllByRole('button', { name: 'Gần đây' })[0])
   await screen.findByTitle(item.name)
   expect(screen.queryByText('Có link riêng')).toBeNull()
+})
+
+it('explains logout scope and lets the user cancel or recover from a failed logout', async () => {
+  let attempts = 0
+  vi.stubGlobal('fetch', async (input: string) => {
+    if (input === '/api/logout') {
+      attempts++
+      return Response.json({ message: 'Chưa đăng xuất được.' }, { status: 409 })
+    }
+    return Response.json({ items: [], pagination: { total: 0, totalPages: 1 }, more: false, changedCount: 0, usage: '0' })
+  })
+  render(<Drive user={user} />)
+  const open = screen.getByRole('button', { name: 'Đăng xuất mọi thiết bị' })
+  fireEvent.click(open)
+  expect(screen.getByText('tất cả thiết bị')).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Hủy' }))
+  expect(attempts).toBe(0)
+  fireEvent.click(open)
+  fireEvent.click(screen.getByRole('button', { name: 'Đăng xuất' }))
+  await screen.findByText('Chưa đăng xuất được.')
+  expect(attempts).toBe(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Hủy' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
 })

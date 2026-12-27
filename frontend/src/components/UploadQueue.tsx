@@ -1,3 +1,4 @@
+import { useConfirmation } from './ui/confirmation'
 import { ConflictChoices } from './ConflictChoices'
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { fileIcon } from '../utils/filePresentation'
@@ -15,6 +16,7 @@ type Props = {
 }
 
 export default function UploadQueue({ queue, setQueue, reload }: Props) {
+  const requestConfirmation = useConfirmation()
   const [expanded, expand] = useState(true)
   const [paused, pause] = useState(false)
   const [online, setOnline] = useState(navigator.onLine)
@@ -133,8 +135,12 @@ export default function UploadQueue({ queue, setQueue, reload }: Props) {
     })
   }
 
-  function cancel(target?: Job, skip = false) {
-    if (!skip && !confirm(target ? 'Hủy tải tệp này?' : 'Hủy tất cả tệp chưa hoàn tất?')) return
+  async function cancel(target?: Job, skip = false) {
+    if (!skip && !await requestConfirmation({
+      title: target ? 'Hủy tải tệp?' : 'Hủy tất cả?',
+      detail: target ? 'Dừng tải “' + target.name + '” lên kho?' : 'Tất cả tệp chưa tải xong sẽ bị hủy. Các tệp đã tải xong vẫn được giữ lại.',
+      action: 'Hủy tải lên', danger: true,
+    })) return
     const selected = (j: Job) => (!target || j.key === target.key) && j.state !== 'done'
     for (const job of queue.filter(selected)) {
       const active = activeJobs.current.get(job.key)

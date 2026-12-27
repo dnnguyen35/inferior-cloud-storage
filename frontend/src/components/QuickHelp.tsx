@@ -1,4 +1,4 @@
-import { CircleHelp } from 'lucide-react'
+import { ChevronDown, CircleHelp } from 'lucide-react'
 import { Dialog } from './ui/dialog'
 
 const guides = [
@@ -26,11 +26,14 @@ const guides = [
 export default function QuickHelp({ close }: { close: () => void }) {
   return (
     <Dialog icon={CircleHelp} title="Hướng dẫn nhanh" close={close}>
-      <div className="divide-y">
+      <div className="space-y-2">
         {guides.map(([title, ...steps]) => (
-          <details key={title} name="guide">
-            <summary className="min-h-11 cursor-pointer py-3 font-medium marker:text-primary">{title}</summary>
-            <ol className="mb-4 list-decimal space-y-2 pl-6 text-sm leading-relaxed text-muted-foreground">
+          <details key={title} name="guide" className="group rounded-2xl border open:border-blue-100 open:bg-blue-50/50">
+            <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 rounded-2xl px-3 py-2 text-sm font-semibold hover:bg-background group-open:text-primary">
+              {title}
+              <ChevronDown className="size-4 group-open:rotate-180 motion-safe:transition-transform" />
+            </summary>
+            <ol className="mb-3 list-decimal space-y-2 pr-3 pl-8 marker:font-semibold marker:text-primary text-sm leading-relaxed text-muted-foreground">
               {steps.map((text) => <li key={text}>{text}</li>)}
             </ol>
           </details>

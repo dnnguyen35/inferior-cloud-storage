@@ -1,3 +1,4 @@
+import { useConfirmation, ConfirmationProvider } from '../components/ui/confirmation'
 import { RetryPanel } from '../components/RetryPanel'
 import { fileIcon } from '../utils/filePresentation'
 import { Brand } from '../components/Brand'
@@ -44,7 +45,7 @@ import { api, message, type Profile } from '../api/client'
 import type { Entry, Job } from '../services/uploadStore'
 import { prepareJobs, restoreJobs } from '../services/uploadStore'
 import type { Item } from '../api/files'
-import { Dialog } from '@/components/ui/dialog'
+import { Dialog, LoadingDialog } from '@/components/ui/dialog'
 import { useQuota } from '../hooks/useQuota'
 import { FileDetails, QuotaMeter, QuotaWarning, StorageReport } from '../components/Storage'
 import { QuickFilters } from '../components/Filter'
@@ -82,6 +83,13 @@ function authorizePreview(id: string, signal: AbortSignal) {
 }
 
 export default function DrivePage({ user }: { user: Profile }) {
+  return <ConfirmationProvider><Workspace user={user} /></ConfirmationProvider>
+}
+
+function Workspace({ user }: { user: Profile }) {
+  const requestConfirmation = useConfirmation()
+  const [leaving, setLeaving] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
   const [view, setView] = useState('all'),
     [path, setPath] = useState([{ id: user.root, name: 'Tệp của tôi', shared: false }])
   const parentId = path[path.length - 1].id
@@ -230,9 +238,11 @@ export default function DrivePage({ user }: { user: Profile }) {
   const actions = useFileActions(items, fileQuery(query), reload, continueSharing, setError)
   const transfer = useFileDrop(items, actions.selected,
     (files, id, shared) => void actions.paste(id, shared, { files, copy: false }),
-    (id, files, shared) => {
+    async (id, files, shared) => {
       if (!files.length) return setError('Hãy chọn Thêm mới rồi Tải thư mục lên để giữ cấu trúc thư mục.')
-      if (shared && !confirm('Ảnh và video sẽ được chia sẻ tự động trong thư mục này. Tiếp tục tải lên?')) return
+      if (shared && !await requestConfirmation({
+        title: 'Tải lên thư mục chia sẻ?', detail: 'Ảnh và video tải lên sẽ tự động được chia sẻ với người có liên kết.', action: 'Tải lên',
+      })) return
       void run(() => enqueue(files.map((file) => ({ file, parentId: id }))))
     },
   )
@@ -301,7 +311,7 @@ export default function DrivePage({ user }: { user: Profile }) {
         <Button
           title="Đăng xuất mọi thiết bị"
           aria-label="Đăng xuất mọi thiết bị"
-          onClick={() => { setMenu(false); setDialog('logout') }}
+          onClick={() => { setMenu(false); setLogoutError(''); setDialog('logout') }}
         >
           <LogOut />
         </Button>
@@ -629,18 +639,18 @@ export default function DrivePage({ user }: { user: Profile }) {
         </Sheet.Root>
       </nav>
       {dialog === 'help' && (
-        <Suspense fallback={<p role="status">Đang mở hướng dẫn…</p>}>
+        <Suspense fallback={<LoadingDialog title="Hướng dẫn nhanh" close={close} />}>
           <QuickHelp close={close} />
         </Suspense>
       )}
       {actions.collision && (
-        <Dialog title="Trùng tên" close={() => actions.collision?.choose(undefined)}>
+        <Dialog icon={Copy} title="Trùng tên" close={() => actions.collision?.choose(undefined)}>
           <p className="wrap-anywhere">Đã có “{actions.collision.name}” trong thư mục đích.</p>
           <ConflictChoices matches={actions.collision.matches} choose={actions.collision.choose} />
         </Dialog>
       )}
       {dialog === 'new' && (
-        <Dialog icon={Plus} title="Thêm mới" className="[&>button]:mb-1 [&>button]:min-h-13 [&>button]:gap-3 [&>button]:border [&>button_svg]:text-primary" close={close}>
+        <Dialog icon={Plus} title="Thêm mới" className="[&>button]:mt-1.5 [&>button]:gap-3 [&>button]:rounded-2xl [&>button]:border [&>button]:border-slate-100 [&>button_svg]:size-9 [&>button_svg]:rounded-xl [&>button_svg]:bg-accent [&>button_svg]:p-2 [&>button_svg]:text-primary" close={close}>
           <Button onClick={upload}>
             <Upload />
             Tải tệp lên
@@ -663,32 +673,46 @@ export default function DrivePage({ user }: { user: Profile }) {
         </Dialog>
       )}
       {dialog === 'logout' && (
-        <Dialog title="Đăng xuất trên mọi thiết bị?" close={close}>
-          <Button
-            variant="destructive"
-            onClick={() =>
-              run(async () => {
+        <Dialog title="Đăng xuất" icon={LogOut} danger close={() => { if (!leaving) close() }} className="w-[min(92vw,420px)]">
+          <div className="dialog-context mb-4">
+            <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-full bg-accent font-bold text-primary">
+              {user.email[0].toUpperCase()}
+            </span>
+            <span className="truncate" title={user.email}>{user.email}</span>
+          </div>
+          <p>Bạn sẽ đăng xuất trên <strong className="text-foreground">tất cả thiết bị</strong>. Đăng nhập lại để mở kho My Cloud.</p>
+          {logoutError && <p role="alert">{logoutError}</p>}
+          <footer className="dialog-actions">
+            <Button disabled={leaving} onClick={close}>Hủy</Button>
+            <Button variant="danger" disabled={leaving} onClick={async () => {
+              setLeaving(true)
+              setLogoutError('')
+              try {
                 await api('/logout', z.null(), {})
                 clearSearchHistory()
                 await import('idb-keyval').then((db) => db.clear()).catch(() => {})
                 location.replace('/')
-              })
-            }
-          >
-            Đăng xuất
-          </Button>
+              } catch (error) {
+                setLogoutError(message(error))
+                setLeaving(false)
+              }
+            }}>
+              {leaving ? <LoaderCircle className="motion-safe:animate-spin" /> : <LogOut />}
+              {leaving ? 'Đang đăng xuất…' : 'Đăng xuất'}
+            </Button>
+          </footer>
         </Dialog>
       )}
       {dialog === 'settings' && <Settings list={list} change={changeView} close={close} />}
       {dialog === 'admin' && (
-        <Suspense>
+        <Suspense fallback={<LoadingDialog title="Quản lý người dùng" close={close} />}>
           <Admin close={close} />
         </Suspense>
       )}
       {(dialog === 'folder' || dialog === 'rename') && (
         <Dialog icon={dialog === 'folder' ? FolderPlus : Pencil} title={dialog === 'folder' ? 'Tạo thư mục' : 'Đổi tên'} close={close}>
           <form
-            className="flex flex-col items-center gap-2"
+            className="grid grid-cols-1 gap-2"
             onSubmit={(e) => {
               e.preventDefault()
               const name = new FormData(e.currentTarget).get('name')
@@ -719,7 +743,10 @@ export default function DrivePage({ user }: { user: Profile }) {
               }}
               defaultValue={dialog === 'rename' ? selected?.name : ''}
             />
-            <Button variant="default" className="mt-3 min-w-36"><Check /> Lưu</Button>
+            <footer className="dialog-actions mt-2">
+              <Button type="button" onClick={close}>Hủy</Button>
+              <Button variant="default"><Check /> Lưu</Button>
+            </footer>
           </form>
         </Dialog>
       )}
@@ -776,14 +803,14 @@ export default function DrivePage({ user }: { user: Profile }) {
         </Dialog>
       )}
       {dialog === 'share' && selected && (
-        <Suspense fallback={<p role="status">Đang kiểm tra chia sẻ…</p>}>
+        <Suspense fallback={<LoadingDialog title="Quản lý chia sẻ" close={close} />}>
           <ShareDialog file={selected} close={close} reload={reload} process={continueSharing} />
         </Suspense>
       )}
       {dialog === 'storage' && <StorageReport quota={quota} close={close} />}
       {dialog === 'details' && selected && <FileDetails item={selected} close={close} />}
       {dialog === 'album' && selected && (
-        <Suspense fallback={<p role="status">Đang mở thư mục…</p>}>
+        <Suspense fallback={<LoadingDialog title="Tùy chỉnh thư mục" close={close} />}>
           <AlbumSettings folder={selected} close={close} saved={reload} />
         </Suspense>
       )}

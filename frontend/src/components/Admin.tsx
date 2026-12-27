@@ -1,3 +1,4 @@
+import { useConfirmation } from './ui/confirmation'
 import { LockKeyhole, LockKeyholeOpen, ShieldCheck, UserPlus, UserMinus, Info } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,6 +16,7 @@ const people = z.array(
   }),
 )
 export default function Admin({ close }: { close: () => void }) {
+  const requestConfirmation = useConfirmation()
   const [users, setUsers] = useState<z.infer<typeof people>>(),
     [notice, setNotice] = useState(''),
     [saving, setSaving] = useState(false)
@@ -44,7 +46,7 @@ export default function Admin({ close }: { close: () => void }) {
   }
   return (
     <Dialog icon={UserPlus} title="Quản lý người dùng" close={close} className="w-[min(94vw,760px)] p-4 sm:p-6">
-      <div className="mb-5 flex gap-2.5 rounded-xl bg-blue-50 p-3 text-sm leading-relaxed text-blue-950">
+      <div className="mb-5 flex gap-2.5 rounded-2xl bg-blue-50/70 p-3 text-sm leading-relaxed text-blue-950">
         <Info className="mt-0.5 text-primary" />
         <span>Thành viên được quản lý toàn bộ kho, gồm chia sẻ công khai và xóa vĩnh viễn.
           Chỉ thêm người đáng tin cậy. Họ có thể truy cập trực tiếp, xem cộng tác viên và có thể chia sẻ lại trên Drive.</span>
@@ -60,7 +62,7 @@ export default function Admin({ close }: { close: () => void }) {
           Email Google
           <Input type="email" placeholder="Nhập email của thành viên" name="email" required />
         </label>
-        <Button variant="default" className="shrink-0" disabled={saving}>
+        <Button variant="default" className="min-h-12 shrink-0 px-5" disabled={saving}>
           <UserPlus /> Thêm
         </Button>
       </form>
@@ -95,12 +97,15 @@ export default function Admin({ close }: { close: () => void }) {
                 </div>
               </div>
               {u.role === 'member' && removed && u.driveAccessState === 'review' && (
-                <Button disabled={saving} onClick={() => {
-                  if (confirm('Kiểm tra và thử thu hồi lại quyền do ứng dụng đã cấp?')) void change({}, u.id, true)
+                <Button disabled={saving} onClick={async () => {
+                  if (await requestConfirmation({
+                    title: 'Thu hồi quyền?', action: 'Thu hồi', danger: true,
+                    detail: 'Kiểm tra và thử thu hồi quyền đã cấp cho ' + u.email + '.',
+                  })) void change({}, u.id, true)
                 }}>Thử thu hồi lại</Button>
               )}
               {u.role === 'member' && !removed && (
-                <div role="group" aria-label={u.email} className="flex shrink-0 gap-2 max-sm:[&>button]:flex-1">
+                <div role="group" aria-label={u.email} className="flex shrink-0 flex-wrap gap-2 max-sm:[&>button]:flex-1">
                   <Button
                     className="border sm:min-w-29"
                     disabled={saving}
@@ -112,8 +117,11 @@ export default function Admin({ close }: { close: () => void }) {
                   <Button
                     disabled={saving}
                     variant="destructive"
-                    onClick={() => {
-                      if (confirm('Gỡ ' + u.email + ' khỏi kho?')) void change({}, u.id, true)
+                    onClick={async () => {
+                      if (await requestConfirmation({
+                        title: 'Gỡ thành viên?', action: 'Gỡ thành viên', danger: true,
+                        detail: 'Gỡ ' + u.email + ' khỏi kho và thu hồi quyền do ứng dụng đã cấp?',
+                      })) void change({}, u.id, true)
                     }}
                   >
                     <UserMinus /> Gỡ

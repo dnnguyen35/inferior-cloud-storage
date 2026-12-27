@@ -9,6 +9,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: 'bg-primary font-semibold text-primary-foreground shadow-sm hover:bg-[#164486]',
+        danger: 'bg-destructive font-semibold text-white shadow-sm hover:bg-red-900',
         destructive: 'text-destructive hover:bg-red-50',
         ghost: 'hover:bg-accent hover:text-primary aria-[current=page]:bg-accent aria-[current=page]:text-primary',
       },

@@ -58,15 +58,18 @@ export default function AlbumSettings({ folder, close, saved }: Props) {
   }
   return (
     <Dialog icon={Folder} title="Tùy chỉnh thư mục" close={close}>
-      <p className="truncate rounded-xl bg-background px-3 py-2 text-sm" title={folder.name}>{folder.name}</p>
+      <div className="dialog-context mb-4">
+        <Folder style={{ fill: color || colors[0], stroke: color || colors[0] }} />
+        <span className="truncate" title={folder.name}>{folder.name}</span>
+      </div>
       <h3 className="mb-2 text-sm font-semibold">Màu thư mục</h3>
-      <div className="mb-5 flex flex-wrap gap-1">
+      <div className="mb-5 grid grid-cols-4 gap-1 min-[420px]:grid-cols-7">
         {colors.map((value, i) => (
           <Button
             key={value}
             aria-label={['Mặc định', 'Xanh lá', 'Vàng', 'Cam', 'Tím', 'Hồng', 'Xám'][i]}
             aria-pressed={(color || colors[0]) === value}
-            className="relative border aria-pressed:border-primary aria-pressed:bg-accent"
+            className="relative border px-0 aria-pressed:border-primary aria-pressed:bg-accent"
             onClick={() => setColor(i ? value : null)}
           >
             <Folder style={{ fill: value, stroke: value }} />
@@ -101,7 +104,7 @@ export default function AlbumSettings({ folder, close, saved }: Props) {
         </div>
       )}
       {error && <p role="alert">{error}</p>}
-      <footer className="sticky -bottom-5 -mx-5 -mb-5 border-t bg-white p-4 [&>button]:min-w-24">
+      <footer className="dialog-actions sticky -bottom-5 -mx-5 -mb-5 bg-white p-4 [&>button]:min-w-24">
         <Button onClick={close}>Hủy</Button>
         <Button variant="default" disabled={saving || !(changeColor || changeCover)} onClick={save}>
           {saving ? 'Đang lưu…' : 'Lưu'}

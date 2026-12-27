@@ -1,3 +1,4 @@
+import { useConfirmation } from '../components/ui/confirmation'
 import { conflict, type ResolveConflict, type Job } from '../services/uploadStore'
 import { useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
@@ -20,6 +21,7 @@ type Clipboard = { files: Item[]; copy: boolean }
 
 export function useFileActions(items: Item[], location: string, refresh: () => void,
   share: () => Promise<void>, report: (error: string) => void) {
+  const requestConfirmation = useConfirmation()
   const [collision, setCollision] = useState<{
     name: string; matches: Job['conflicts']; choose: (choice: Job['choice']) => void
   }>()
@@ -110,18 +112,23 @@ export function useFileActions(items: Item[], location: string, refresh: () => v
     const preview = await api('/trash/preview',
       z.object({ count: z.number(), bytes: z.string(), confirmation: z.string() }),
       ids.length ? { ids } : {})
-    if (!preview.count || !confirm('Xóa vĩnh viễn ' + preview.count + ' mục (' + bytes(preview.bytes) +
-      ')? Không thể hoàn tác.')) return
+    if (!preview.count || !await requestConfirmation({
+      title: 'Xóa vĩnh viễn?', danger: true, action: 'Xóa vĩnh viễn',
+      detail: 'Bạn sắp xóa ' + preview.count + ' mục (' + bytes(preview.bytes) + '). Thao tác này không thể hoàn tác.',
+    })) return
     setUndo(undefined)
     const { confirmation } = preview
     if (ids.length) await job('/files/batch', { action: 'delete_permanent', ids, confirmation }, files)
     else await job('/trash/empty', { confirmation }, files)
   }
 
-  function change(action: Action, files = selected) {
+  async function change(action: Action, files = selected) {
     if (!files.length) return
     if (action === 'trash' && files.some((f) => f.isFolder || f.shareToken || f.album) &&
-      !confirm('Chuyển vào thùng rác và thu hồi các liên kết của những mục này, kể cả bên trong thư mục? Khôi phục sẽ không bật lại liên kết.')) return
+      !await requestConfirmation({
+        title: 'Chuyển vào thùng rác?', danger: true, action: 'Chuyển vào thùng rác',
+        detail: 'Các liên kết chia sẻ, kể cả bên trong thư mục, sẽ bị thu hồi. Khôi phục sẽ không bật lại liên kết.',
+      })) return
     return run(async () => {
       if (action === 'delete_permanent') return remove(files)
       const ids = files.map((file) => file.id)
@@ -129,11 +136,14 @@ export function useFileActions(items: Item[], location: string, refresh: () => v
     })
   }
 
-  function paste(destination: string, shared: boolean, entry = clipboard) {
+  async function paste(destination: string, shared: boolean, entry = clipboard) {
     if (!entry) return
     const { files: sources, copy } = entry
     if (sources.some((f) => f.id === destination)) return report('Không thể chọn chính thư mục nguồn.')
-    if (shared && !confirm('Ảnh và video trong thư mục đích sẽ được chia sẻ tự động. Tiếp tục?')) return
+    if (shared && !await requestConfirmation({
+      title: 'Thư mục đang chia sẻ', action: 'Tiếp tục',
+      detail: 'Ảnh và video trong thư mục đích sẽ được chia sẻ tự động với người có liên kết.',
+    })) return
     return run(async () => {
       const existing = await api('/files/conflicts', z.array(conflict.extend({ name: z.string() })),
         { parentId: destination, names: sources.map((file) => file.name) })
@@ -175,8 +185,10 @@ export function useFileActions(items: Item[], location: string, refresh: () => v
     })
   }
 
-  function reverse() {
-    if (!undo || (undo.shared && !confirm('Hoàn tác sẽ đưa tệp về thư mục tự chia sẻ. Tiếp tục?'))) return
+  async function reverse() {
+    if (!undo || (undo.shared && !await requestConfirmation({
+      title: 'Hoàn tác di chuyển?', action: 'Hoàn tác', detail: 'Tệp sẽ trở về thư mục tự động chia sẻ ảnh và video.',
+    }))) return
     setUndo(undefined)
     return run(async () => {
       show(await api('/files/batch', resultSchema, {

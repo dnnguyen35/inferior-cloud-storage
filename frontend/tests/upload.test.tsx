@@ -80,7 +80,6 @@ it('resumes a paused upload after reload using the byte range confirmed by Drive
 })
 
 it('keeps a completed file when cancellation overlaps the last PUT', async () => {
-  vi.spyOn(window, 'confirm').mockReturnValue(true)
   let cancelling = false
   mount(async (path, init) => {
     if (path.endsWith('/init')) return Response.json(session)
@@ -92,6 +91,7 @@ it('keeps a completed file when cancellation overlaps the last PUT', async () =>
   }, file)
   await screen.findByText(/Đang tải 0%/)
   fireEvent.click(screen.getByRole('button', { name: 'Hủy' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Hủy tải lên' }))
   await screen.findByText(/Drive đã nhận tệp/)
   expect(cancelling).toBe(true)
   expect(store.size).toBe(0)

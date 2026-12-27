@@ -46,6 +46,40 @@ async function download(url: string, signal: AbortSignal, proxy = false) {
     return { blob, version: response.headers.get('X-Thumbnail-Version') }
 }
 
+// Share only the host's reachability, never a signed URL or image.
+const routes = new Map<string, 'direct' | number | Promise<void>>()
+const retryDelay = 10 * 60 * 1000
+
+async function directThumbnail(url: string, signal: AbortSignal) {
+  const host = new URL(url).hostname
+  let route = routes.get(host)
+  while (route instanceof Promise) {
+    await route
+    route = routes.get(host)
+  }
+  signal.throwIfAborted()
+  if (typeof route === 'number' && route > Date.now()) return 'proxy'
+
+  let release: (() => void) | undefined
+  if (route !== 'direct') {
+    routes.set(host, new Promise<void>((resolve) => { release = resolve }))
+  }
+  try {
+    const image = await download(url, signal)
+    if (release) routes.set(host, 'direct')
+    return image
+  } catch (error) {
+    signal.throwIfAborted()
+    // Browsers report both CORS and network failures as TypeError.
+    if (error instanceof TypeError && navigator.onLine)
+      routes.set(host, Date.now() + retryDelay)
+    return 'proxy'
+  } finally {
+    if (release && routes.get(host) instanceof Promise) routes.delete(host)
+    release?.()
+  }
+}
+
 export async function guestThumbnail(token: string, id: string, signal: AbortSignal) {
   const path = '/api/public/' + encodeURIComponent(token) + '/thumb/' + encodeURIComponent(id)
   return (await download(base + path, signal))?.blob
@@ -63,10 +97,11 @@ export async function loadThumbnail(id: string, signal: AbortSignal, album?: str
       const cached = await cachedThumbnail(key).catch(() => undefined)
       if (cached instanceof Blob) return cached
     }
-    let image = await download(info.url, signal).catch(() => undefined)
-    if (!image && !attempt) continue
-    const direct = !!image
-    image ??= await download(base + '/api' + path + query, signal, true)
+    const result = await directThumbnail(info.url, signal)
+    if (!result && !attempt) continue
+    signal.throwIfAborted()
+    const direct = result === 'proxy' ? undefined : result
+    const image = direct ?? await download(base + '/api' + path + query, signal, true)
     if (!image) return
     signal.throwIfAborted()
     if (info.version && (direct || image.version === info.version))
