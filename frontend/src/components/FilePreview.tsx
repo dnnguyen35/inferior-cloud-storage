@@ -1,10 +1,10 @@
 import * as Dialog from '@radix-ui/react-dialog'
 import { useEffect, useRef, useState } from 'react'
 import {
-  ChevronLeft, ChevronRight, Download, ExternalLink, Info, Pause, Play, X, ZoomIn, ZoomOut,
+  CalendarDays, ChevronLeft, ChevronRight, Download, ExternalLink, Info, Pause, Play, X, ZoomIn, ZoomOut,
 } from 'lucide-react'
 import { message } from '../api/client'
-import { bytes } from '../utils/format'
+import { FileSummary } from './FileSummary'
 import { Button } from './ui/button'
 
 type Media = { id: string; name: string; mimeType: string; size?: string; createdAt?: string }
@@ -136,12 +136,12 @@ export default function FilePreview({ items, initialId, verifiedId, onNavigate, 
             }
           }}
         >
-          <header className="gap-0 px-2 md:px-4">
+          <header className="gap-0 border-b bg-white p-2 md:gap-1 md:px-4 [&_button]:rounded-full [&_a]:rounded-full">
             <Dialog.Title className="min-w-0 flex-1 truncate px-2 font-semibold" aria-live="polite" title={item.name}>
               {item.name}
             </Dialog.Title>
             {authorize && (
-              <Button aria-label="Thông tin tệp" aria-pressed={details} onClick={() => showDetails(!details)}>
+              <Button className="aria-pressed:bg-accent aria-pressed:text-primary" aria-label="Thông tin tệp" aria-pressed={details} onClick={() => showDetails(!details)}>
                 <Info />
               </Button>
             )}
@@ -158,10 +158,19 @@ export default function FilePreview({ items, initialId, verifiedId, onNavigate, 
             <Dialog.Close asChild><Button aria-label="Đóng"><X /></Button></Dialog.Close>
           </header>
           {details && (
-            <section className="max-h-[25dvh] overflow-auto border-t px-4 py-2 text-sm">
-              <p className="truncate font-medium" title={item.name}>{item.name}</p>
-              <p className="truncate">{item.mimeType} · {item.size && bytes(item.size)} · {item.createdAt && new Date(item.createdAt).toLocaleDateString('vi')}</p>
-              {view && <p>Nếu không xem được, hãy mở trong Drive bằng đúng tài khoản Google.</p>}
+            <section className="max-h-[30dvh] overflow-auto border-b bg-white p-3 text-sm md:px-5">
+              <div className="mx-auto grid max-w-4xl items-center gap-3 sm:grid-cols-2">
+                <FileSummary item={item} />
+                <div className="grid gap-1.5">
+                  {item.createdAt && (
+                    <span className="flex items-center gap-2 font-medium">
+                      <CalendarDays className="size-4 text-primary" />
+                      Ngày tạo {new Date(item.createdAt).toLocaleDateString('vi')}
+                    </span>
+                  )}
+                  {view && <p>Nếu không xem được, hãy mở trong Drive bằng đúng tài khoản Google.</p>}
+                </div>
+              </div>
             </section>
           )}
           <div className="relative min-h-0 flex-1 bg-[#202124] text-white">
@@ -209,7 +218,7 @@ export default function FilePreview({ items, initialId, verifiedId, onNavigate, 
             )}
           </div>
           <nav aria-label="Điều khiển trình xem"
-            className="flex touch-pan-y flex-wrap items-center justify-center gap-x-1 px-1 py-1"
+            className="flex touch-pan-y flex-wrap items-center justify-center gap-1 border-t bg-white px-1 py-1.5 [&>div]:rounded-full [&>div]:bg-background [&_button]:rounded-full"
             onTouchStart={(e) => {
               const touch = e.touches[0]
               swipe.current = e.touches.length === 1 ? { x: touch.clientX, y: touch.clientY } : undefined

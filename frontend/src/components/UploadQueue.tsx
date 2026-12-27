@@ -1,6 +1,7 @@
 import { ConflictChoices } from './ConflictChoices'
 import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { ChevronDown, ChevronUp, Upload } from 'lucide-react'
+import { fileIcon } from '../utils/filePresentation'
+import { ChevronDown, ChevronUp, CloudUpload, CircleCheck, CircleAlert, Pause, Play, RotateCw, X } from 'lucide-react'
 import { Button } from './ui/button'
 import { message } from '../api/client'
 import { cancelUpload, transfer } from '../services/upload'
@@ -143,30 +144,44 @@ export default function UploadQueue({ queue, setQueue, reload }: Props) {
     setQueue((jobs) => jobs.map((job) => selected(job) ? { ...job, state: 'cancel' } : job))
   }
 
-  const title = done === queue.length ? 'Đã xử lý' : !online ? 'Mất mạng' : paused ? 'Đã dừng' : 'Tải lên'
+  const finished = done === queue.length
+  const successful = finished && queue.every((job) => job.info === 'Đã tải lên')
+  const HeaderIcon = successful ? CircleCheck : CloudUpload
+  const title = finished ? 'Đã xử lý' : !online ? 'Mất mạng' : paused ? 'Đã dừng' : 'Tải lên'
   return (
     <section aria-label="Hàng đợi tải lên"
-      className="fixed right-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 w-[min(400px,calc(100vw-24px))] overflow-hidden rounded-2xl border bg-white shadow-lg md:bottom-5">
-      <header className="bg-background px-2">
-        <Button className="flex-1 justify-start" aria-expanded={expanded} onClick={() => expand(!expanded)}>
-          <Upload /> {title} {done}/{queue.length} tệp
-          {expanded ? <ChevronDown /> : <ChevronUp />}
+      className="motion-safe:animate-[sheet-rise_220ms_ease-out] fixed right-3 bottom-[calc(76px+env(safe-area-inset-bottom))] z-20 flex max-h-[calc(100dvh-92px-env(safe-area-inset-bottom))] w-[min(400px,calc(100vw-24px))] flex-col overflow-hidden rounded-3xl border border-white bg-white shadow-[0_12px_48px_-8px_#153b7540,0_2px_8px_#153b7514] md:right-6 md:bottom-6">
+      <header className="shrink-0 gap-1 bg-linear-to-r from-blue-50 to-white p-2">
+        <Button className="min-w-0 flex-1 justify-start gap-2 px-1 text-left font-semibold tabular-nums"
+          aria-expanded={expanded} onClick={() => expand(!expanded)}>
+          <span className={'grid size-9 shrink-0 place-items-center rounded-full text-white ' +
+            (successful ? 'bg-emerald-600' : 'bg-primary')}>
+            <HeaderIcon />
+          </span>
+          <span className="min-w-0">{title} {done}/{queue.length} tệp</span>
+          {expanded ? <ChevronDown className="size-4" /> : <ChevronUp className="size-4" />}
         </Button>
-        {done === queue.length ? (
-          <Button onClick={() => setQueue([])}>Đóng</Button>
+        {finished ? (
+          <Button aria-label="Đóng" title="Đóng" className="rounded-full" onClick={() => setQueue([])}><X /></Button>
         ) : (
-          <Button onClick={() => {
-            if (!paused) {
-              for (const { controller, job } of activeJobs.current.values())
-                if (job.state === 'waiting') controller.abort('all')
-            }
-            pause(!paused)
-          }}>{paused ? 'Tiếp tục tất cả' : 'Dừng tất cả'}</Button>
+          <Button className="shrink-0 rounded-full border bg-white text-primary"
+            aria-label={paused ? 'Tiếp tục tất cả' : 'Dừng tất cả'}
+            title={paused ? 'Tiếp tục tất cả' : 'Dừng tất cả'}
+            onClick={() => {
+              if (!paused) {
+                for (const { controller, job } of activeJobs.current.values())
+                  if (job.state === 'waiting') controller.abort('all')
+              }
+              pause(!paused)
+            }}>
+            {paused ? <Play /> : <Pause />}
+            <span className="max-[420px]:hidden">{paused ? 'Tiếp tục' : 'Dừng tất cả'}</span>
+          </Button>
         )}
       </header>
       {expanded && (
-        <div className="max-h-[55dvh] divide-y overflow-auto px-3 text-sm">
-          {!online && <p role="status">Đã tạm dừng tải lên. Ứng dụng sẽ thử lại khi có mạng.</p>}
+        <div className="min-h-0 max-h-[55dvh] divide-y overflow-y-auto overscroll-contain border-t px-4 text-sm">
+          {!online && <p role="status" className="py-3 text-amber-800">Đã tạm dừng tải lên. Ứng dụng sẽ thử lại khi có mạng.</p>}
           {queue.map((job) => {
             const active = progress[job.key]
             const cancelling = job.state === 'cancel' || job.state === 'cancelError'
@@ -174,16 +189,29 @@ export default function UploadQueue({ queue, setQueue, reload }: Props) {
             const resume = (patch: Partial<Job> = {}) => change(job.key, {
               state: cancelling ? 'cancel' : 'waiting', info: '', ...patch,
             })
+            const Icon = fileIcon(job.mimeType)
+            const success = job.state === 'done' && job.info === 'Đã tải lên'
+            const attention = retry || job.state === 'conflict' || job.state === 'select'
             return (
-              <article key={job.key} className="py-2">
-                <p className="truncate font-medium" title={job.name}>{job.name}</p>
-                <div className="text-muted-foreground">
-                  {bytes(job.size)} · {active ? active.text :
-                    job.state === 'waiting' ? 'Đang chờ' : job.state === 'cancel' ? 'Chờ xác nhận hủy' :
-                    job.state === 'conflict' ? 'Trùng tên' : job.info || 'Đã tạm dừng'}
+              <article key={job.key} className="py-3">
+                <div className="flex items-center gap-3">
+                  <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-primary">
+                    <Icon />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-semibold text-foreground" title={job.name}>{job.name}</p>
+                    <div className={'mt-0.5 text-xs leading-5 wrap-anywhere ' +
+                      (retry ? 'text-destructive' : success ? 'text-emerald-700' : 'text-muted-foreground')}>
+                      {bytes(job.size)} · {active ? active.text :
+                        job.state === 'waiting' ? 'Đang chờ' : job.state === 'cancel' ? 'Chờ xác nhận hủy' :
+                        job.state === 'conflict' ? 'Trùng tên' : job.info || 'Đã tạm dừng'}
+                    </div>
+                  </div>
+                  {success && <CircleCheck className="text-emerald-600" />}
+                  {attention && <CircleAlert className="text-amber-600" />}
                 </div>
-                {active && <progress className="w-full accent-primary" aria-label={job.name}
-                  max={100} value={active.percent} />}
+                {active && <progress className="quota-meter mt-2 block h-1.5 w-full appearance-none overflow-hidden rounded-full bg-slate-100"
+                  aria-label={job.name} max={100} value={active.percent} />}
                 {job.state === 'conflict' && (
                   <ConflictChoices matches={job.conflicts}
                     choose={(choice) => choice ? resume({ choice }) : cancel(job, true)} />
@@ -201,16 +229,16 @@ export default function UploadQueue({ queue, setQueue, reload }: Props) {
                   </label>
                 )}
                 {job.state !== 'done' && (
-                  <div className="flex flex-wrap justify-end">
+                  <div className="mt-2 flex flex-wrap justify-end gap-1 [&>button:first-child:not(:last-child)]:bg-background">
                     {job.state === 'waiting' && <Button onClick={() => {
                       if (active) activeJobs.current.get(job.key)?.controller.abort('pause')
                       else {
                         void markStopped(job.key, false).catch(() => {})
                         change(job.key, { state: 'paused' })
                       }
-                    }}>Tạm dừng</Button>}
-                    {job.state === 'paused' && <Button onClick={() => resume()}>Tiếp tục</Button>}
-                    {retry && <Button onClick={() => resume()}>{cancelling ? 'Thử hủy lại' : 'Thử lại'}</Button>}
+                    }}><Pause className="size-4" /> Tạm dừng</Button>}
+                    {job.state === 'paused' && <Button onClick={() => resume()}><Play className="size-4" /> Tiếp tục</Button>}
+                    {retry && <Button onClick={() => resume()}><RotateCw className="size-4" /> {cancelling ? 'Thử hủy lại' : 'Thử lại'}</Button>}
                     {job.state === 'error' && (
                       <Button asChild>
                         <a href={'https://drive.google.com/drive/folders/' + encodeURIComponent(job.parentId)}
@@ -223,7 +251,9 @@ export default function UploadQueue({ queue, setQueue, reload }: Props) {
               </article>
             )
           })}
-          {done < queue.length && <Button variant="destructive" onClick={() => cancel()}>Hủy tất cả</Button>}
+          {!finished && queue.length > 1 && <div className="py-1 text-center">
+            <Button variant="destructive" onClick={() => cancel()}>Hủy tất cả</Button>
+          </div>}
         </div>
       )}
     </section>

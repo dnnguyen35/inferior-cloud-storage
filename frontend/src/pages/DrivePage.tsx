@@ -1,4 +1,5 @@
 import { RetryPanel } from '../components/RetryPanel'
+import { fileIcon } from '../utils/filePresentation'
 import { Brand } from '../components/Brand'
 import { ConflictChoices } from '../components/ConflictChoices'
 import * as Sheet from '@radix-ui/react-dialog'
@@ -8,6 +9,13 @@ import { Input } from '@/components/ui/input'
 import { useState, useEffect, useRef, lazy, Suspense } from 'react'
 import {
   CircleHelp,
+  Copy,
+  Eye,
+  FolderInput,
+  Info,
+  Palette,
+  RotateCcw,
+  SquareCheck,
   Settings2,
   Folder,
   Clock,
@@ -487,9 +495,11 @@ export default function DrivePage({ user }: { user: Profile }) {
             ) : (
               <div className="file-grid motion-safe:animate-pulse">
                 {Array.from({ length: 6 }, (_, index) => (
-                  <div key={index} className="rounded-2xl border bg-white p-2">
+                  <div key={index} className="rounded-2xl border bg-white px-1 pb-1 md:px-2 md:pb-2">
+                    <div className="flex h-11 items-center px-1">
+                      <div className="h-3 w-2/3 rounded bg-slate-200" />
+                    </div>
                     <div className="aspect-square rounded-xl bg-slate-200 md:aspect-[1.32]" />
-                    <div className="my-3 h-3 w-2/3 rounded bg-slate-200" />
                   </div>
                 ))}
               </div>
@@ -523,6 +533,7 @@ export default function DrivePage({ user }: { user: Profile }) {
               trash={view === 'trash'}
               onFocus={setActive}
               onOpen={open}
+              menuId={dialog === 'actions' ? selected?.id : undefined}
               onActions={(file) => {
                 select(file)
                 setDialog('actions')
@@ -713,53 +724,52 @@ export default function DrivePage({ user }: { user: Profile }) {
         </Dialog>
       )}
       {dialog === 'actions' && selected && (
-        <Dialog title={selected.name} close={close}>
-          <Button onClick={() => { actions.toggle(selected); close() }}>
-            {actions.selected.some((file) => file.id === selected.id) ? 'Bỏ chọn' : 'Chọn nhiều'}
-          </Button>
+        <Dialog title={selected.name} icon={fileIcon(selected.mimeType, selected.isFolder)} close={close}
+          className="item-actions file-menu w-[min(100vw,300px)] rounded-2xl p-2 [&>header]:mb-1 [&>header]:px-1 [&>header>h2]:gap-2 [&>header>h2]:text-base">
           {selected.copies && (
-            <p>
+            <p className="rounded-xl bg-background px-3 py-2 text-sm">
               {selected.copies} bản · {bytes(selected.size)}
               <span className="block truncate" title={selected.path}>{selected.path}</span>
             </p>
           )}
+          <div className="mb-1 flex gap-2 border-b px-1 pb-2 [&>button]:flex-1 [&>button]:bg-accent [&>button]:px-1 [&>button]:text-primary [&>button:hover]:bg-blue-100">
+            <Button onClick={() => { actions.toggle(selected); close() }}>
+              <SquareCheck />
+              {actions.selected.some((file) => file.id === selected.id) ? 'Bỏ chọn' : 'Chọn nhiều'}
+            </Button>
+            {view !== 'trash' && (
+              <Button onClick={() => patch(selected, { starred: !selected.starred })}>
+                <Star className={selected.starred ? 'fill-amber-400 text-amber-600' : ''} />
+                {selected.starred ? 'Bỏ gắn sao' : 'Gắn sao'}
+              </Button>
+            )}
+          </div>
           {view === 'trash' ? (
             <>
-              <Button onClick={() => { close(); void actions.change('restore', [selected]) }}>Khôi phục</Button>
+              <Button onClick={() => { close(); void actions.change('restore', [selected]) }}>
+                <RotateCcw /> Khôi phục
+              </Button>
               <Button variant="destructive" onClick={() => { close(); void actions.change('delete_permanent', [selected]) }}>
-                Xóa vĩnh viễn
+                <Trash2 /> Xóa vĩnh viễn
               </Button>
             </>
           ) : (
             <>
-              <Button onClick={() => setDialog('details')}>Chi tiết</Button>
-              {selected.isFolder && <Button onClick={() => setDialog('album')}>Tùy chỉnh thư mục</Button>}
-              {user.sharing && (
-                <Button onClick={() => setDialog('share')}>Quản lý chia sẻ</Button>
-              )}
-              <Button
-                onClick={() => {
-                  actions.stage([selected], false)
-                  close()
-                }}
-              >
-                Di chuyển
+              {!selected.isFolder && <Button onClick={() => open(selected)}><Eye /> Xem tệp</Button>}
+              <Button onClick={() => setDialog('details')}><Info /> Chi tiết</Button>
+              {selected.isFolder && <Button onClick={() => setDialog('album')}><Palette /> Tùy chỉnh thư mục</Button>}
+              {user.sharing && <Button onClick={() => setDialog('share')}><Share2 /> Quản lý chia sẻ</Button>}
+              <hr className="my-1" />
+              <Button onClick={() => setDialog('rename')}><Pencil /> Đổi tên</Button>
+              <Button onClick={() => { actions.stage([selected], false); close() }}>
+                <FolderInput /> Di chuyển
               </Button>
-              <Button
-                onClick={() => {
-                  actions.stage([selected], true)
-                  close()
-                }}
-              >
-                Sao chép
+              <Button onClick={() => { actions.stage([selected], true); close() }}>
+                <Copy /> Sao chép
               </Button>
-              <Button onClick={() => setDialog('rename')}>Đổi tên</Button>
-              <Button onClick={() => patch(selected, { starred: !selected.starred })}>
-                {selected.starred ? 'Bỏ gắn sao' : 'Gắn sao'}
-              </Button>
-              {!selected.isFolder && <Button onClick={() => open(selected)}>Xem tệp</Button>}
+              <hr className="my-1" />
               <Button variant="destructive" onClick={() => { close(); void actions.change('trash', [selected]) }}>
-                Chuyển vào thùng rác
+                <Trash2 /> Chuyển vào thùng rác
               </Button>
             </>
           )}

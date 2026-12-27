@@ -143,13 +143,27 @@ export function FileSearch({ owner, query, onSearch, onOpen, onFilter }: Props) 
             input.current?.focus()
           }}><X size={16} /></Button>
         )}
-        <Button type="submit">Tìm</Button>
-        <Button type="button" onClick={() => {
-          close()
-          setFilterOpen(true)
-        }}>
+        <Button type="submit" className="shrink-0 border border-blue-200 bg-blue-50 px-4 font-semibold text-primary hover:border-primary active:bg-blue-100">
+          Tìm
+        </Button>
+        <Button
+          type="button"
+          className="relative ml-1 shrink-0 aria-expanded:bg-accent aria-expanded:text-primary"
+          aria-label={filters ? 'Lọc (' + filters + ')' : 'Lọc'}
+          aria-haspopup="dialog"
+          aria-expanded={filterOpen}
+          title="Bộ lọc"
+          onClick={() => {
+            close()
+            setFilterOpen(true)
+          }}
+        >
           <SlidersHorizontal />
-          Lọc{filters ? ' (' + filters + ')' : ''}
+          {filters > 0 && (
+            <span aria-hidden="true" className="absolute top-0 right-0 grid size-4 place-items-center rounded-full bg-primary text-[10px] font-bold text-white">
+              {filters}
+            </span>
+          )}
         </Button>
         {expanded && (
           <div

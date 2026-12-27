@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
-import { HardDrive, Info, X } from 'lucide-react'
+import { FileSummary } from './FileSummary'
+import { CalendarDays, Files, FolderTree, HardDrive, Info, X } from 'lucide-react'
 import { api, message } from '../api/client'
 import type { Quota } from '../hooks/useQuota'
 import type { Item } from '../api/files'
@@ -102,18 +103,33 @@ export function FileDetails({ item, close }: { item: Item; close: () => void }) 
   const { data, error } = useReport(item.isFolder ? '/files/' + item.id + '/details' : '', details)
   return (
     <Dialog icon={Info} title="Chi tiết" close={close}>
-      <p className="truncate font-medium" title={item.name}>{item.name}</p>
-      <p className="truncate">{item.isFolder ? 'Thư mục' : item.mimeType} · {new Date(item.createdAt).toLocaleDateString('vi')}</p>
-      {item.path && <p className="truncate" title={item.path}>{item.path}</p>}
-      {!item.isFolder && <p>Dung lượng {bytes(item.size)}</p>}
+      <FileSummary item={item} preview />
+      <dl className="mt-4 divide-y text-sm [&>div]:flex [&>div]:items-center [&>div]:justify-between [&>div]:gap-3 [&>div]:py-3 [&_dt]:flex [&_dt]:items-center [&_dt]:gap-2 [&_dt]:text-muted-foreground [&_dd]:font-medium [&_svg]:size-4">
+        <div>
+          <dt><CalendarDays /> Ngày tạo</dt>
+          <dd>{new Date(item.createdAt).toLocaleDateString('vi')}</dd>
+        </div>
+        {item.path && (
+          <div>
+            <dt><FolderTree /> Vị trí</dt>
+            <dd className="min-w-0 truncate" title={item.path}>{item.path}</dd>
+          </div>
+        )}
+        {data && (
+          <div>
+            <dt><Files /> Nội dung</dt>
+            <dd>{data.directCount} tệp trực tiếp</dd>
+          </div>
+        )}
+        <div>
+          <dt><HardDrive /> {item.isFolder ? 'Dung lượng gồm thư mục con' : 'Dung lượng'}</dt>
+          <dd className="shrink-0 rounded-lg bg-accent px-2.5 py-1 text-primary">
+            {item.isFolder ? (data ? bytes(data.totalBytes) : '—') : bytes(item.size)}
+          </dd>
+        </div>
+      </dl>
       {error && <p role="alert">{error}</p>}
       {item.isFolder && !data && !error && <p role="status">Đang tính…</p>}
-      {data && (
-        <>
-          <p>{data.directCount} tệp trực tiếp</p>
-          <p>Dung lượng gồm thư mục con {bytes(data.totalBytes)}</p>
-        </>
-      )}
     </Dialog>
   )
 }

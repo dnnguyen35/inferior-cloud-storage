@@ -90,7 +90,7 @@
     @apply relative flex min-w-0 items-center bg-white hover:border-[#b0cdf2];
   }
   .file-grid article {
-    @apply rounded-2xl border;
+    @apply items-start rounded-2xl border;
   }
   .rows article {
     @apply border-b;
@@ -109,15 +109,21 @@
   .thumb-preview img,
   .thumb-skeleton,
   .thumb:has(.thumb-preview) svg {
-    @apply opacity-0 motion-safe:transition-opacity motion-safe:duration-200 motion-safe:ease-out;
+    @apply opacity-0 motion-safe:transition-opacity motion-safe:duration-300 motion-safe:ease-in-out;
   }
   .thumb-preview img {
-    @apply bg-[#f0f5fc] object-cover;
+    @apply bg-[#f0f5fc] object-cover motion-safe:duration-[380ms] motion-safe:ease-out;
   }
   .thumb-preview[data-status='loading'] .thumb-skeleton,
   .thumb-preview[data-status='ready'] img,
   .thumb:has([data-status='unavailable']) svg {
     @apply opacity-100;
+  }
+  .item-actions > button {
+    @apply gap-3 px-3 text-[15px] focus-visible:-outline-offset-2;
+  }
+  .item-actions > button:not(.text-destructive) svg {
+    @apply text-primary;
   }
   .thumb-skeleton::before {
     @apply block size-full bg-[#dce7f5] content-[''] motion-safe:animate-pulse;
@@ -137,14 +143,25 @@
   .file-grid .filename {
     @apply px-1 py-2 text-xs md:pt-3 md:text-sm;
   }
-  .file-grid article:has(button + button) .filename {
-    @apply md:pr-10;
+  .file-grid article:has(.file-options) {
+    container-type: inline-size;
   }
-  .file-grid article > button + button {
-    @apply absolute right-1 top-1 md:top-auto md:bottom-1;
+  .file-grid .file-name {
+    @apply order-first flex h-11 min-w-0 items-center pr-10 pl-1 text-xs font-semibold md:pr-9 md:text-sm;
   }
-  .file-grid article > button + button svg {
-    @apply rounded-md max-md:bg-white/90;
+  .file-grid .file-kind {
+    @apply mr-1.5 hidden size-4;
+  }
+  @container (min-width: 168px) {
+    .file-grid .file-kind {
+      display: block;
+    }
+  }
+  .file-grid .file-options {
+    @apply absolute top-0 right-0;
+  }
+  .file-grid article small {
+    @apply mt-1 px-1;
   }
 }
 
@@ -257,6 +274,15 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .item-actions[data-state='open'],
+  .media-viewer section {
+    animation: viewer-fade 180ms ease-out;
+  }
+  .thumb-preview[data-status='ready'] img {
+    @starting-style {
+      opacity: 0;
+    }
+  }
   .cloud-links svg {
     transition: transform 180ms ease-out;
   }
@@ -310,5 +336,53 @@
   .file-results > section,
   .workspace > section.file-grid {
     animation: viewer-fade 220ms ease-out;
+  }
+}
+
+
+.file-options[aria-expanded='true'] {
+  anchor-name: --file-options;
+}
+[data-slot='dialog-content'].file-menu > button {
+  @apply gap-3 rounded-xl px-3 text-sm;
+}
+.file-menu > button svg {
+  @apply size-[18px];
+}
+@media (min-width: 768px) {
+  @media not (pointer: coarse) {
+    .file-menu > button {
+      min-height: 36px;
+    }
+  }
+  .dialog-overlay:has(+ .file-menu) {
+    background: #13294b12;
+    backdrop-filter: none;
+  }
+  @supports (position-anchor: --file-options) {
+    .file-menu {
+      position-anchor: --file-options;
+      translate: none;
+      top: clamp(12px, anchor(top), max(12px, 100dvh - 460px));
+      left: clamp(12px, anchor(right), 100vw - 312px);
+      max-height: min(448px, 100dvh - 24px);
+      height: auto;
+      width: 300px;
+      border-radius: 16px;
+    }
+  }
+}
+@media (max-width: 767px) {
+  [data-slot='dialog-content'].file-menu {
+    @apply inset-x-0 top-auto bottom-0 mx-auto h-auto w-full max-w-md translate-none rounded-t-3xl rounded-b-none px-3 pt-2;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .file-menu::before {
+    @apply mx-auto my-1 block h-1 w-10 rounded-full bg-slate-200 content-[''];
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .file-menu[data-state='open'] {
+      animation: sheet-rise 200ms ease-out;
+    }
   }
 }

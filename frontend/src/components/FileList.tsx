@@ -1,21 +1,13 @@
 import { useEffect, useRef } from 'react'
 import type { useFileDrop } from '../hooks/useFileDrop'
 import { Button } from '@/components/ui/button'
-import { FileText, Film, Folder, Image as Photo, MoreHorizontal, Star } from 'lucide-react'
+import { fileIcon, fileType } from '../utils/filePresentation'
+import { EllipsisVertical, Star } from 'lucide-react'
 import { Thumbnail } from './Thumbnail'
 import type { Item } from '../api/files'
 import { bytes } from '../utils/format'
 
 const date = new Intl.DateTimeFormat('vi-VN')
-
-function fileType(file: Item) {
-  if (file.isFolder) return 'Thư mục'
-  const [type] = file.mimeType.split('/')
-  if (type === 'image') return 'Ảnh'
-  if (type === 'video') return 'Video'
-  if (type === 'audio') return 'Âm thanh'
-  return file.mimeType === 'application/pdf' ? 'PDF' : 'Tệp'
-}
 
 type Props = {
   items: Item[]
@@ -23,13 +15,14 @@ type Props = {
   trash: boolean
   onOpen: (item: Item) => void
   onFocus: (item: Item) => void
+  menuId?: string
   onActions: (item: Item) => void
   transfer: ReturnType<typeof useFileDrop>
   selected: Item[]
   toggle: (file: Item) => void
 }
 
-export function FileList({ items, list, trash, onOpen, onFocus, onActions, transfer, selected, toggle }: Props) {
+export function FileList({ items, list, trash, onOpen, onFocus, onActions, menuId, transfer, selected, toggle }: Props) {
   const timer = useRef<number | undefined>(undefined)
   const held = useRef(false)
   const stop = () => window.clearTimeout(timer.current)
@@ -38,13 +31,7 @@ export function FileList({ items, list, trash, onOpen, onFocus, onActions, trans
     <section className={list ? 'rows' : 'file-grid'}>
       {items.map((file) => {
         const checked = selected.includes(file)
-        const Icon = file.isFolder
-          ? Folder
-          : file.mimeType.startsWith('image/')
-            ? Photo
-            : file.mimeType.startsWith('video/')
-              ? Film
-              : FileText
+        const Icon = fileIcon(file.mimeType, file.isFolder)
         return (
           <article
             key={file.id}
@@ -59,7 +46,7 @@ export function FileList({ items, list, trash, onOpen, onFocus, onActions, trans
             {...(!trash && file.isFolder && transfer.drop(file.id, file.autoShareNew))}
           >
             <label className={'file-check grid size-11 shrink-0 cursor-pointer place-items-center ' +
-              (list ? '' : 'absolute top-0 left-0 z-[1] ') +
+              (list ? '' : 'absolute top-11 left-0 z-[1] ') +
               (selected.length ? '' : 'max-md:pointer-events-none max-md:opacity-0 max-md:focus-within:opacity-100')}>
               <input type="checkbox" className="size-4 cursor-pointer accent-primary"
                 aria-label={'Chọn ' + file.name} checked={checked} onChange={() => toggle(file)} />
@@ -68,7 +55,7 @@ export function FileList({ items, list, trash, onOpen, onFocus, onActions, trans
               className={
                 list
                   ? 'min-w-0 flex-1 justify-start text-left'
-                  : 'min-w-0 flex-1 flex-col items-stretch justify-start gap-0 p-1 text-left md:p-2'
+                  : 'min-w-0 flex-1 flex-col items-stretch justify-start gap-0 px-1 pt-0 pb-1 text-left md:px-2 md:pb-2'
               }
               onFocus={() => onFocus(file)}
               onPointerDown={(e) => {
@@ -100,12 +87,15 @@ export function FileList({ items, list, trash, onOpen, onFocus, onActions, trans
                   <Thumbnail key={file.id + ':' + file.checksum} id={file.id} />
                 )}
               </span>
-              <span className="filename min-w-0 max-w-full truncate">
-                {file.isFolder && file.coverId && !list && (
-                  <Folder className="mr-1 inline" style={{ fill: file.color || '#85b6ff' }} size={14} />
-                )}
-                {file.starred && <Star className="mr-1 inline" size={14} fill="#edae38" />}
-                {file.name}
+              <span className={list ? 'filename min-w-0 truncate' : 'contents'}>
+                <span className="file-name">
+                  {!list && !file.starred && (
+                    <Icon aria-hidden="true" className="file-kind text-primary"
+                      style={file.color ? { color: file.color } : undefined} />
+                  )}
+                  {file.starred && <Star aria-hidden="true" className="mr-1 inline size-4 text-amber-500" fill="currentColor" />}
+                  <span className="truncate">{file.name}</span>
+                </span>
                 {file.copies && (
                   <small className="block truncate text-muted-foreground" title={file.path}>
                     {file.copies} bản · {bytes(file.size)} · {file.path}
@@ -134,8 +124,10 @@ export function FileList({ items, list, trash, onOpen, onFocus, onActions, trans
                 </span>
               )}
             </Button>
-            <Button aria-haspopup="dialog" aria-label={'Tùy chọn ' + file.name} onClick={() => onActions(file)}>
-              <MoreHorizontal />
+            <Button className="file-options rounded-full text-muted-foreground" aria-haspopup="dialog"
+              aria-expanded={menuId === file.id} aria-label={'Tùy chọn ' + file.name}
+              onClick={() => onActions(file)}>
+              <EllipsisVertical />
             </Button>
           </article>
         )

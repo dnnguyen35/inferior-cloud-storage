@@ -22,7 +22,7 @@ export function Dialog({ className, title, icon: Icon, children, close }: Dialog
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-[#13294b]/40 backdrop-blur-[3px]" />
+        <DialogPrimitive.Overlay className="dialog-overlay fixed inset-0 z-40 bg-[#13294b]/40 backdrop-blur-[3px]" />
         <DialogPrimitive.Content
           data-slot="dialog-content"
           onOpenAutoFocus={() => {
