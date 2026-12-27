@@ -46,8 +46,7 @@ export function FileList({ items, list, trash, onOpen, onFocus, onActions, menuI
             {...(!trash && file.isFolder && transfer.drop(file.id, file.autoShareNew))}
           >
             <label className={'file-check grid size-11 shrink-0 cursor-pointer place-items-center ' +
-              (list ? '' : 'absolute top-11 left-0 z-[1] ') +
-              (selected.length ? '' : 'max-md:pointer-events-none max-md:opacity-0 max-md:focus-within:opacity-100')}>
+              (list ? '' : 'absolute top-11 left-0 z-[1]')}>
               <input type="checkbox" className="size-4 cursor-pointer accent-primary"
                 aria-label={'Chọn ' + file.name} checked={checked} onChange={() => toggle(file)} />
             </label>
